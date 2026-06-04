@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>資金管理戦略 比較シミュレーター（加算型 vs 固定比率）</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --line:#2b3340;
+    --txt:#e6edf3; --sub:#9aa7b4; --accent:#4f9cff; --green:#3fb950;
+    --red:#f85149; --gold:#e3b341; --purple:#a371f7;
+    --cK:#4f9cff;   /* 加算型 */
+    --cF:#ff9f4f;   /* 固定比率 */
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:"Segoe UI","Hiragino Kaku Gothic ProN","Meiryo",sans-serif;font-size:14px;line-height:1.6}
+  header{padding:18px 24px;border-bottom:1px solid var(--line);
+    display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  header h1{font-size:19px;margin:0;letter-spacing:.04em}
+  header .meta{color:var(--sub);font-size:12px}
+  .wrap{display:flex;gap:18px;padding:18px 24px;align-items:flex-start;flex-wrap:wrap}
+  .controls{width:340px;flex:0 0 340px;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:16px}
+  .main{flex:1 1 580px;min-width:560px;display:flex;flex-direction:column;gap:18px}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:12px;color:var(--sub);margin-bottom:4px}
+  .field input,.field select{width:100%;padding:8px 10px;background:var(--panel2);
+    border:1px solid var(--line);border-radius:6px;color:var(--txt);font-size:14px}
+  .field .hint{font-size:11px;color:#6b7785;margin-top:3px}
+  .row2{display:flex;gap:10px}
+  .row2>.field{flex:1}
+  .sub-h{font-size:12px;font-weight:700;letter-spacing:.04em;margin:14px 0 8px;
+    padding:5px 9px;border-radius:6px;border-left:3px solid}
+  .sub-h.k{color:var(--cK);border-color:var(--cK);background:#4f9cff14}
+  .sub-h.f{color:var(--cF);border-color:var(--cF);background:#ff9f4f14}
+  .toggle{display:flex;align-items:center;gap:8px;margin:8px 0;cursor:pointer;font-size:13px}
+  .toggle input{width:auto}
+  .btns{display:flex;gap:10px;margin-top:14px}
+  button{flex:1;padding:10px;border:none;border-radius:7px;font-size:14px;font-weight:600;
+    cursor:pointer;transition:.15s}
+  .btn-run{background:var(--accent);color:#fff}
+  .btn-run:hover{background:#3a86ff}
+  .btn-mc{background:var(--purple);color:#fff}
+  .btn-mc:hover{background:#8957e5}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+  .card h2{font-size:14px;margin:0 0 12px;color:var(--sub);font-weight:600;letter-spacing:.03em;
+    display:flex;justify-content:space-between;align-items:center}
+  canvas{width:100%;display:block;background:var(--panel2);border-radius:8px}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--sub);margin-bottom:8px;flex-wrap:wrap}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .dot{width:13px;height:3px;border-radius:2px;display:inline-block}
+  /* 2列比較統計 */
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .col{border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .col .ch{padding:8px 12px;font-weight:700;font-size:13px;letter-spacing:.03em}
+  .col.k .ch{background:#4f9cff1f;color:var(--cK)}
+  .col.f .ch{background:#ff9f4f1f;color:var(--cF)}
+  .col .body{padding:6px 12px 12px}
+  .srow{display:flex;justify-content:space-between;align-items:baseline;
+    padding:6px 0;border-bottom:1px dashed #232c38}
+  .srow:last-child{border-bottom:none}
+  .srow .k{font-size:12px;color:var(--sub)}
+  .srow .v{font-size:16px;font-weight:700}
+  .v.pos{color:var(--green)} .v.neg{color:var(--red)} .v.warn{color:var(--gold)}
+  footer{padding:14px 24px;color:#6b7785;font-size:11px;border-top:1px solid var(--line)}
+  .hidden{display:none}
+  .desc{font-size:12px;color:var(--sub);background:var(--panel2);border-radius:8px;
+    padding:10px 12px;margin-bottom:14px;line-height:1.7}
+  .mini-tog{font-size:12px;color:var(--sub);display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  .mini-tog input{width:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>資金管理戦略 比較シミュレーター</h1>
+  <span class="meta">加算型ベッティング vs 固定比率（フィクスト・フラクショナル）｜同一の勝敗系列で対比する確率シミュレーション</span>
+</header>
+
+<div class="wrap">
+  <!-- 入力パネル -->
+  <div class="controls">
+    <div class="desc">
+      同一の勝敗系列（同じ乱数）を2方式に流し込み、<b>資金管理ロジックの違いだけ</b>が残高推移に与える影響を対比します。
+    </div>
+
+    <div class="field">
+      <label>初期口座資金 initial_balance</label>
+      <input id="initBal" type="number" value="1000000" step="10000">
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label>勝率 win_rate (0〜1)</label>
+        <input id="winRate" type="number" value="0.5" step="0.01" min="0" max="1">
+      </div>
+      <div class="field">
+        <label>RRレシオ reward_to_risk</label>
+        <input id="rr" type="number" value="1.0" step="0.1" min="0">
+      </div>
+    </div>
+    <div class="row2">
+      <div class="field">
+        <label>試行回数 num_trials</label>
+        <input id="numTrials" type="number" value="1000" step="100" min="1">
+      </div>
+      <div class="field">
+        <label>年間トレード数</label>
+        <input id="tradesPerYear" type="number" value="250" step="10" min="1">
+        <div class="hint">CAGR換算用</div>
+      </div>
+    </div>
+
+    <div class="sub-h k">■ 加算型（積み増し型ベッティング）</div>
+    <div class="field">
+      <label>リスク率 risk_percent</label>
+      <input id="riskPctK" type="number" value="0.01" step="0.005" min="0" max="1">
+      <div class="hint">セット開始残高に対する基本掛金</div>
+    </div>
+    <label class="toggle">
+      <input id="useWithdraw" type="checkbox" checked>
+      撤退ルールを使う（○%減で強制損切り＆リセット）
+    </label>
+    <div class="field" id="withdrawField">
+      <label>撤退しきい値 withdraw_percent</label>
+      <input id="withdrawPct" type="number" value="0.3" step="0.05" min="0" max="1">
+    </div>
+
+    <div class="sub-h f">■ 固定比率（フィクスト・フラクショナル）</div>
+    <div class="field">
+      <label>固定リスク率 fixed_percent</label>
+      <input id="riskPctFixed" type="number" value="0.02" step="0.005" min="0" max="1">
+      <div class="hint">常に現在残高のこの％を賭け続ける</div>
+    </div>
+
+    <div class="row2">
+      <div class="field">
+        <label>MC試行数 runs</label>
+        <input id="mcRuns" type="number" value="500" step="100" min="1">
+      </div>
+      <div class="field">
+        <label>乱数シード seed</label>
+        <input id="seed" type="number" value="12345" step="1">
+      </div>
+    </div>
+
+    <div class="btns">
+      <button class="btn-run" onclick="runSingle()">単発比較</button>
+      <button class="btn-mc" onclick="runMonteCarlo()">モンテカルロ比較</button>
+    </div>
+  </div>
+
+  <!-- 出力エリア -->
+  <div class="main">
+    <!-- 統計 -->
+    <div class="card">
+      <h2 id="statsTitle">統計サマリー</h2>
+      <div class="cmp" id="stats"></div>
+    </div>
+
+    <!-- 資産曲線 -->
+    <div class="card" id="equityCard">
+      <h2>
+        資産曲線 / ドローダウン
+        <label class="mini-tog"><input id="logScale" type="checkbox" onchange="redraw()"> 対数軸</label>
+      </h2>
+      <div class="legend">
+        <span><i class="dot" style="background:#4f9cff"></i>加算型</span>
+        <span><i class="dot" style="background:#ff9f4f"></i>固定比率</span>
+        <span><i class="dot" style="background:#3fb950"></i>初期資金</span>
+      </div>
+      <canvas id="equityCanvas" height="300"></canvas>
+      <canvas id="ddCanvas" height="130" style="margin-top:10px"></canvas>
+    </div>
+
+    <!-- モンテカルロ分布 -->
+    <div class="card hidden" id="mcCard">
+      <h2>最終残高の分布（モンテカルロ）</h2>
+      <div class="legend">
+        <span><i class="dot" style="background:#4f9cff"></i>加算型</span>
+        <span><i class="dot" style="background:#ff9f4f"></i>固定比率</span>
+        <span><i class="dot" style="background:#3fb950"></i>初期資金ライン</span>
+      </div>
+      <canvas id="mcCanvas" height="280"></canvas>
+    </div>
+  </div>
+</div>
+
+<footer>
+  本シミュレーターは確率モデルに基づく挙動の確認・教育用です。特定の投資手法を推奨するものではなく、将来の運用成績を保証するものでもありません。表示される結果は乱数による試行に過ぎず、入力値次第で大きく変動します。投資判断はご自身の責任で行ってください。
+</footer>
+
+<script>
+/* ============================================================
+   乱数（mulberry32：シード再現可能）
+============================================================ */
+function makeRng(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/* 勝敗系列を生成（両方式で共有して公平比較） */
+function genOutcomes(rng, n, winRate){
+  const o = new Array(n);
+  for(let i=0;i<n;i++) o[i] = rng() < winRate;
+  return o;
+}
+
+/* ============================================================
+   戦略A：加算型（積み増し型ベッティング）
+============================================================ */
+function simulateK(p, outcomes){
+  const { initBal, riskPctK:riskPct, rr, numTrials, useWithdraw, withdrawPct } = p;
+  let current=initBal, setStart=initBal, baseBet=setStart*riskPct, multiplier=1;
+  const balCurve=[current], ddCurve=[0]; let peak=current;
+  let setCompletes=0, withdrawals=0, bankrupt=false, bankruptAt=null;
+
+  for(let i=1;i<=numTrials;i++){
+    // 3-1 実掛金
+    let actualBet = (multiplier>=1) ? baseBet*multiplier : baseBet;
+    if(actualBet > current){ // 資金ショート
+      bankrupt=true; bankruptAt=i; current=0;
+      balCurve.push(0); ddCurve.push(peak>0?1:0); break;
+    }
+    // 3-2 勝敗
+    if(outcomes[i-1]){ current += actualBet*rr; multiplier -= 1; }
+    else            { current -= actualBet;    multiplier += 1; }
+    if(current>peak) peak=current;
+    const dd = peak>0 ? (peak-current)/peak : 0;
+    // 3-3 撤退
+    let didReset=false;
+    if(useWithdraw && current < setStart*(1.0-withdrawPct)){
+      withdrawals++; setStart=current; baseBet=setStart*riskPct; multiplier=1; didReset=true;
+    }
+    // 3-4/3-5 セット完了→複利初期化
+    if(!didReset && current > setStart){
+      setCompletes++; setStart=current; baseBet=setStart*riskPct; multiplier=1;
+    }
+    balCurve.push(current); ddCurve.push(dd);
+  }
+  return finalize(balCurve, ddCurve, {current, trials:bankrupt?bankruptAt:numTrials,
+    setCompletes, withdrawals, bankrupt});
+}
+
+/* ============================================================
+   戦略B：固定比率（常に現在残高の一定％を賭ける）
+============================================================ */
+function simulateFixed(p, outcomes){
+  const { initBal, riskPctFixed:f, rr, numTrials } = p;
+  let current=initBal; const balCurve=[current], ddCurve=[0]; let peak=current;
+  for(let i=1;i<=numTrials;i++){
+    const bet = current*f;
+    if(outcomes[i-1]) current += bet*rr;
+    else              current -= bet;
+    if(current<0) current=0;
+    if(current>peak) peak=current;
+    const dd = peak>0 ? (peak-current)/peak : 0;
+    balCurve.push(current); ddCurve.push(dd);
+  }
+  return finalize(balCurve, ddCurve, {current, trials:numTrials,
+    setCompletes:null, withdrawals:null, bankrupt:false});
+}
+
+function finalize(balCurve, ddCurve, extra){
+  let maxDD=0, maxDDAmt=0, peak=balCurve[0];
+  for(let k=0;k<balCurve.length;k++){
+    if(balCurve[k]>peak) peak=balCurve[k];
+    const dd = peak>0?(peak-balCurve[k])/peak:0;
+    if(dd>maxDD){ maxDD=dd; maxDDAmt=peak-balCurve[k]; }
+  }
+  return { final: extra.current, balCurve, ddCurve, maxDD, maxDDAmt, ...extra };
+}
+
+/* ============================================================
+   入力・整形
+============================================================ */
+const yen = n => "¥" + Math.round(n).toLocaleString("ja-JP");
+const pct = n => (n*100).toFixed(2) + "%";
+function getParams(){
+  return {
+    initBal:     parseFloat(v("initBal")),
+    winRate:     parseFloat(v("winRate")),
+    rr:          parseFloat(v("rr")),
+    numTrials:   parseInt(v("numTrials")),
+    tradesPerYear: parseFloat(v("tradesPerYear")),
+    riskPctK:    parseFloat(v("riskPctK")),
+    useWithdraw: document.getElementById("useWithdraw").checked,
+    withdrawPct: parseFloat(v("withdrawPct")),
+    riskPctFixed:parseFloat(v("riskPctFixed")),
+    mcRuns:      parseInt(v("mcRuns")),
+    seed:        parseInt(v("seed"))
+  };
+}
+function v(id){ return document.getElementById(id).value; }
+function cagr(final, init, trials, tpy){
+  const years = trials/tpy;
+  if(years<=0) return 0;
+  if(final<=0) return -1;
+  return Math.pow(final/init, 1/years) - 1;
+}
+
+let lastSingle=null; // 再描画用に保持
+
+/* ============================================================
+   単発比較
+============================================================ */
+function runSingle(){
+  const p = getParams();
+  const rng = makeRng(p.seed);
+  const outcomes = genOutcomes(rng, p.numTrials, p.winRate);
+  const rK = simulateK(p, outcomes);
+  const rF = simulateFixed(p, outcomes);
+  lastSingle = {rK, rF, p};
+
+  document.getElementById("statsTitle").textContent = "統計サマリー（単発比較・同一勝敗系列）";
+  renderSingleStats(rK, rF, p);
+  document.getElementById("equityCard").classList.remove("hidden");
+  document.getElementById("mcCard").classList.add("hidden");
+  redraw();
+}
+
+function srow(k,val,cls){ return `<div class="srow"><span class="k">${k}</span><span class="v ${cls||''}">${val}</span></div>`; }
+
+function renderSingleStats(rK, rF, p){
+  function col(title, css, r, extraRows){
+    const pnl=r.final-p.initBal, pnlPct=pnl/p.initBal;
+    const cg=cagr(r.final,p.initBal,p.numTrials,p.tradesPerYear);
+    let rows =
+      srow("最終残高", yen(r.final), pnl>=0?"pos":"neg") +
+      srow("損益(%)", (pnl>=0?"+":"")+pct(pnlPct), pnl>=0?"pos":"neg") +
+      srow("CAGR", (cg>=0?"+":"")+pct(cg), cg>=0?"pos":"neg") +
+      srow("最大DD(%)", pct(r.maxDD), "warn") +
+      srow("最大DD(額)", yen(r.maxDDAmt), "warn") +
+      extraRows;
+    return `<div class="col ${css}"><div class="ch">${title}</div><div class="body">${rows}</div></div>`;
+  }
+  const kExtra =
+    srow("セット完了", rK.setCompletes+" 回", "pos") +
+    srow("撤退発動", rK.withdrawals+" 回", "warn") +
+    srow("結末", rK.bankrupt?("破産 @"+rK.trials):"継続終了", rK.bankrupt?"neg":"");
+  const fExtra =
+    srow("掛金方式", "残高×"+pct(p.riskPctFixed), "") +
+    srow("―", "", "") + srow("結末", "継続終了", "");
+  document.getElementById("stats").innerHTML =
+    col("加算型","k",rK,kExtra) + col("固定比率","f",rF,fExtra);
+}
+
+/* ============================================================
+   モンテカルロ比較
+============================================================ */
+function runMonteCarlo(){
+  const p = getParams();
+  const aggK = newAgg(), aggF = newAgg();
+  for(let r=0;r<p.mcRuns;r++){
+    const rng = makeRng((p.seed + r*2654435761) % 4294967296 || 1);
+    const outcomes = genOutcomes(rng, p.numTrials, p.winRate);
+    push(aggK, simulateK(p, outcomes), p);
+    push(aggF, simulateFixed(p, outcomes), p);
+  }
+  finalizeAgg(aggK); finalizeAgg(aggF);
+
+  document.getElementById("statsTitle").textContent = `統計サマリー（モンテカルロ ${p.mcRuns}回・同一勝敗系列で対比）`;
+  renderMCStats(aggK, aggF, p);
+
+  document.getElementById("equityCard").classList.add("hidden");
+  document.getElementById("mcCard").classList.remove("hidden");
+  drawHistCompare(aggK.finals, aggF.finals, p.initBal);
+}
+
+function newAgg(){ return {finals:[], maxDDs:[], cagrs:[], bankrupt:0, withdrawSum:0, setSum:0}; }
+function push(agg, r, p){
+  agg.finals.push(r.final);
+  agg.maxDDs.push(r.maxDD);
+  agg.cagrs.push(cagr(r.final,p.initBal,p.numTrials,p.tradesPerYear));
+  if(r.bankrupt) agg.bankrupt++;
+  if(r.withdrawals!=null) agg.withdrawSum += r.withdrawals;
+  if(r.setCompletes!=null) agg.setSum += r.setCompletes;
+}
+function finalizeAgg(a){
+  a.finals.sort((x,y)=>x-y);
+  const n=a.finals.length;
+  a.n=n;
+  a.median=a.finals[Math.floor(n/2)];
+  a.mean=a.finals.reduce((s,x)=>s+x,0)/n;
+  a.p5=a.finals[Math.floor(n*0.05)];
+  a.p95=a.finals[Math.floor(n*0.95)];
+}
+function renderMCStats(aK, aF, p){
+  // 勝ち越し率の基準
+  const pr = arr => arr.filter(x=>x>p.initBal).length/arr.length;
+  function col(title, css, a, isK){
+    const medCagr = (()=>{const c=[...a.cagrs].sort((x,y)=>x-y);return c[Math.floor(c.length/2)];})();
+    const avgDD = a.maxDDs.reduce((s,x)=>s+x,0)/a.n;
+    let rows =
+      srow("中央値 残高", yen(a.median), a.median>=p.initBal?"pos":"neg") +
+      srow("平均 残高", yen(a.mean), a.mean>=p.initBal?"pos":"neg") +
+      srow("勝ち越し率", pct(pr(a.finals)), pr(a.finals)>=0.5?"pos":"neg") +
+      srow("中央値 CAGR", (medCagr>=0?"+":"")+pct(medCagr), medCagr>=0?"pos":"neg") +
+      srow("下位5% 残高", yen(a.p5), "warn") +
+      srow("上位5% 残高", yen(a.p95), "pos") +
+      srow("平均 最大DD", pct(avgDD), "warn") +
+      (isK
+        ? srow("破産率", pct(a.bankrupt/a.n), a.bankrupt?"neg":"pos") +
+          srow("平均 撤退回数", (a.withdrawSum/a.n).toFixed(1)+" 回","warn")
+        : srow("破産率", "0.00%（構造上ゼロ）", "pos") +
+          srow("掛金方式", "残高×"+pct(p.riskPctFixed), ""));
+    return `<div class="col ${css}"><div class="ch">${title}</div><div class="body">${rows}</div></div>`;
+  }
+  document.getElementById("stats").innerHTML =
+    col("加算型","k",aK,true) + col("固定比率","f",aF,false);
+}
+
+/* ============================================================
+   描画ユーティリティ
+============================================================ */
+function setupCanvas(cv){
+  const dpr=window.devicePixelRatio||1, w=cv.clientWidth, h=cv.height;
+  cv.width=w*dpr; cv.height=h*dpr;
+  const ctx=cv.getContext("2d"); ctx.scale(dpr,dpr);
+  return {ctx,w,h};
+}
+function redraw(){
+  if(!lastSingle) return;
+  drawEquityCompare(lastSingle.rK, lastSingle.rF, lastSingle.p,
+    document.getElementById("logScale").checked);
+  drawDDCompare(lastSingle.rK, lastSingle.rF);
+}
+
+/* 資産曲線（2方式オーバーレイ） */
+function drawEquityCompare(rK, rF, p, logScale){
+  const cv=document.getElementById("equityCanvas");
+  const {ctx,w,h}=setupCanvas(cv); ctx.clearRect(0,0,w,h);
+  const pad={l:78,r:14,t:14,b:24}, plotW=w-pad.l-pad.r, plotH=h-pad.t-pad.b;
+  const N=p.numTrials;
+  const dK=rK.balCurve, dF=rF.balCurve;
+  let maxV=Math.max(p.initBal, ...dK, ...dF);
+  let minV=Math.min(p.initBal, ...dK, ...dF);
+
+  const useLog = logScale;
+  const floor = Math.max(1, p.initBal*1e-4);
+  const tv = v => useLog ? Math.log10(Math.max(v,floor)) : v;
+  let lo, hi;
+  if(useLog){ lo=tv(Math.max(minV,floor)); hi=tv(maxV); }
+  else { const pd=(maxV-minV)*0.08||1; lo=Math.max(0,minV-pd); hi=maxV+pd; }
+  if(hi<=lo) hi=lo+1;
+
+  const X=i=>pad.l + (N<=1?0:i/N)*plotW;
+  const Y=val=>pad.t + (1-(tv(val)-lo)/(hi-lo))*plotH;
+
+  // グリッド
+  ctx.font="11px sans-serif"; ctx.textAlign="right"; ctx.textBaseline="middle";
+  for(let g=0;g<=4;g++){
+    const t=lo+(hi-lo)*g/4, val=useLog?Math.pow(10,t):t, y=pad.t+(1-g/4)*plotH;
+    ctx.strokeStyle="#222c38"; ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+    ctx.fillStyle="#6b7785"; ctx.fillText("¥"+Math.round(val).toLocaleString("ja-JP"), pad.l-6, y);
+  }
+  // 初期資金ライン
+  const y0=Y(p.initBal);
+  ctx.strokeStyle="#3fb95066"; ctx.setLineDash([4,4]); ctx.beginPath();
+  ctx.moveTo(pad.l,y0); ctx.lineTo(w-pad.r,y0); ctx.stroke(); ctx.setLineDash([]);
+  // 曲線
+  const line=(d,color)=>{ ctx.strokeStyle=color; ctx.lineWidth=1.6; ctx.beginPath();
+    d.forEach((val,i)=>{ i?ctx.lineTo(X(i),Y(val)):ctx.moveTo(X(i),Y(val)); }); ctx.stroke(); };
+  line(dF,"#ff9f4f"); line(dK,"#4f9cff");
+  // X軸
+  ctx.fillStyle="#6b7785"; ctx.textAlign="center"; ctx.textBaseline="top";
+  ctx.fillText("0", pad.l, h-pad.b+4);
+  ctx.fillText(N+" trades", w-pad.r-30, h-pad.b+4);
+}
+
+/* ドローダウン（2方式オーバーレイ） */
+function drawDDCompare(rK, rF){
+  const cv=document.getElementById("ddCanvas");
+  const {ctx,w,h}=setupCanvas(cv); ctx.clearRect(0,0,w,h);
+  const pad={l:78,r:14,t:8,b:18}, plotW=w-pad.l-pad.r, plotH=h-pad.t-pad.b;
+  const N=Math.max(rK.ddCurve.length, rF.ddCurve.length)-1;
+  const max=Math.max(0.01, ...rK.ddCurve, ...rF.ddCurve);
+  const X=i=>pad.l+(N<=0?0:i/N)*plotW;
+  const Y=val=>pad.t+(val/max)*plotH;
+  ctx.font="11px sans-serif"; ctx.textAlign="right"; ctx.textBaseline="middle";
+  for(let g=0;g<=2;g++){
+    const val=max*g/2, y=Y(val);
+    ctx.strokeStyle="#222c38"; ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+    ctx.fillStyle="#6b7785"; ctx.fillText((val*100).toFixed(0)+"%", pad.l-6, y);
+  }
+  const line=(d,color)=>{ ctx.strokeStyle=color; ctx.lineWidth=1.3; ctx.beginPath();
+    d.forEach((val,i)=>{ i?ctx.lineTo(X(i),Y(val)):ctx.moveTo(X(i),Y(val)); }); ctx.stroke(); };
+  line(rF.ddCurve,"#ff9f4f"); line(rK.ddCurve,"#4f9cff");
+  ctx.fillStyle="#6b7785"; ctx.textAlign="left"; ctx.textBaseline="top";
+  ctx.fillText("ドローダウン率", pad.l, 0);
+}
+
+/* ヒストグラム比較（2方式オーバーレイ） */
+function drawHistCompare(finalsK, finalsF, initBal){
+  const cv=document.getElementById("mcCanvas");
+  const {ctx,w,h}=setupCanvas(cv); ctx.clearRect(0,0,w,h);
+  const pad={l:54,r:14,t:14,b:42}, plotW=w-pad.l-pad.r, plotH=h-pad.t-pad.b;
+  const all=finalsK.concat(finalsF);
+  const min=Math.min(...all), max=Math.max(...all);
+  const bins=40, span=(max-min)||1, bw=span/bins;
+  const hK=new Array(bins).fill(0), hF=new Array(bins).fill(0);
+  const fill=(arr,hist)=>arr.forEach(val=>{ let b=Math.floor((val-min)/bw); if(b>=bins)b=bins-1; if(b<0)b=0; hist[b]++; });
+  fill(finalsK,hK); fill(finalsF,hF);
+  const hmax=Math.max(...hK, ...hF);
+  const X=i=>pad.l+(i/bins)*plotW;
+  const BY=c=>pad.t+(1-c/hmax)*plotH;
+  // バー（半透明オーバーレイ）
+  for(let i=0;i<bins;i++){
+    const x=X(i), bx=Math.max(X(i+1)-x-1,1);
+    ctx.fillStyle="#ff9f4f66"; ctx.fillRect(x, BY(hF[i]), bx, pad.t+plotH-BY(hF[i]));
+    ctx.fillStyle="#4f9cff88"; ctx.fillRect(x, BY(hK[i]), bx, pad.t+plotH-BY(hK[i]));
+  }
+  // 初期資金ライン
+  if(initBal>=min && initBal<=max){
+    const xi=pad.l+((initBal-min)/span)*plotW;
+    ctx.strokeStyle="#3fb950"; ctx.setLineDash([5,4]); ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(xi,pad.t); ctx.lineTo(xi,pad.t+plotH); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // X軸
+  ctx.fillStyle="#6b7785"; ctx.font="11px sans-serif"; ctx.textAlign="center"; ctx.textBaseline="top";
+  for(let g=0;g<=4;g++){
+    const val=min+span*g/4, x=pad.l+plotW*g/4;
+    ctx.fillText("¥"+Math.round(val).toLocaleString("ja-JP"), x, pad.t+plotH+6);
+  }
+  ctx.textAlign="left"; ctx.fillText("← 最終残高分布 →", pad.l, pad.t+plotH+24);
+}
+
+/* 撤退トグル */
+document.getElementById("useWithdraw").addEventListener("change", e=>{
+  document.getElementById("withdrawField").style.opacity = e.target.checked?"1":"0.4";
+  document.getElementById("withdrawPct").disabled = !e.target.checked;
+});
+
+window.addEventListener("load", runSingle);
+</script>
+</body>
+</html>
